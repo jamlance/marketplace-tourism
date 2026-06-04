@@ -21,6 +21,7 @@ import { fileURLToPath } from "node:url";
 import express from "express";
 import { mountAppCore } from "@inkress/apps-core";
 import { openPg } from "@inkress/apps-core/pgdb";
+import QRCode from "qrcode";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT ?? 3000);
@@ -227,11 +228,14 @@ app.get("/pass/:code", async (req, res) => {
   const v = await db.one("SELECT * FROM visits WHERE code=$1", [req.params.code]);
   if (!v) return res.status(404).send(page("<h1>Pass not found</h1><p class=muted>This pass code is invalid.</p>"));
   const redeemed = v.status === "redeemed";
+  let qrSvg = "";
+  try { qrSvg = await QRCode.toString(`${BASE}/pass/${v.code}`, { type: "svg", margin: 1, width: 184 }); } catch { /* QR is best-effort */ }
   res.send(page(`
     <div class=muted>Visitor pass</div>
     <h1>${esc(v.visitor_name || "Guest")}</h1>
+    ${qrSvg ? `<div class=qr style="display:flex;justify-content:center;margin:12px 0">${qrSvg}</div>` : ""}
     <div class=code>${esc(v.code)}</div>
-    <div class="badge ${redeemed ? "ok" : "wait"}">${redeemed ? "Checked in ✓" : "Show this at entry"}</div>
+    <div class="badge ${redeemed ? "ok" : "wait"}">${redeemed ? "Checked in ✓" : "Scan or show this at entry"}</div>
     <p class=muted style="margin-top:16px">${esc(money(v.amount, v.currency))}${redeemed ? ` · checked in ${new Date(v.redeemed_at).toLocaleString()}` : ""}</p>`));
 });
 
